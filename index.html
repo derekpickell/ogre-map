@@ -2,172 +2,148 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Interactive Globe</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OGREs: Where are They?</title>
 
-  <!-- CesiumJS -->
-  <script src="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Cesium.js"></script>
-  <link href="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
-  <!-- <script src="https://unpkg.com/topojson-client@3/dist/topojson-client.min.js"></script> -->
+  <!-- Open connections early so downloads start sooner -->
+  <link rel="preconnect" href="https://cesium.com" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link rel="preconnect" href="https://docs.google.com" />
 
+  <!-- Libraries; defer keeps the page from blocking while they download -->
+  <link rel="stylesheet" href="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Widgets/widgets.css" />
+  <script defer src="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Cesium.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script defer src="main.js"></script>
 
   <style>
+    :root {
+      --font: Avenir, "Avenir Next", Helvetica, Arial, sans-serif;
+      --text: #333;
+      --muted: #555;
+    }
+
     html, body, #cesiumContainer {
       width: 100%;
       height: 100%;
       margin: 0;
       padding: 0;
       overflow: hidden;
+      background: #fff;
+    }
+
+    /* ---------- Overlays ---------- */
+    .overlay {
+      position: absolute;
+      left: 20px;
+      z-index: 999;
+      font-family: var(--font);
+      color: var(--text);
     }
 
     #globe-title {
-        position: absolute;
-        top: 10px;
-        left: 20px;
-        font-family: Avenir, "Avenir Next", Helvetica, Arial, sans-serif;
-        color: #333;
-        pointer-events: none;
-        z-index: 999;
-        text-align: left; 
+      top: 10px;
+      pointer-events: none;
     }
 
     #main-title {
-        font-size: 36px;
-        font-weight: 1000;
-        color: #333;
+      font-size: 36px;
+      font-weight: 1000;
     }
 
     #subtitle-line {
-        width: 100%; /* or a shorter width if you like */
-        height: 1px;
-        background-color: rgba(128,128,128,0.3); /* faint thin gray line */
-        margin: 6px; /* space above/below the line */
+      height: 1px;
+      margin: 6px 0;
+      background: rgba(128, 128, 128, 0.3);
     }
 
     #globe-subtitle {
-        font-size: 13px;
-        font-weight: 400;
-        color: #555;
-        line-height: 1.2;
+      font-size: 13px;
+      line-height: 1.2;
+      color: var(--muted);
     }
 
     #legend {
-        position: absolute;
-        bottom: 40px;
-        left: 20px;
-
-        display: flex;
-        align-items: center;
-        gap: 14px;
-
-        background: transparent;
-        padding: 8px 12px;
-        border-radius: 999px; /* pill-style banner */
-
-        font-family: Avenir, "Avenir Next", Helvetica, Arial, sans-serif;
-        font-size: 13px;
-        font-weight: normal;
+      bottom: 40px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 8px 12px;
+      font-size: 13px;
     }
 
     #legend-title {
-        font-weight: 700;
-        white-space: nowrap;
+      font-weight: 700;
+      white-space: nowrap;
     }
 
     .legend-item {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
     }
 
     .legend-color {
-         width: 12px;      
-        height: 20px;    
-        border-radius: 4px;   
-        /* width: 10px;
-        height: 10px;
-        border-radius: 50%; */
+      width: 12px;
+      height: 20px;
+      border-radius: 4px;
     }
 
     #footer {
-        position: absolute;
-        bottom: 10px;
-        left: 33px;
-        font-family: Avenir, "Avenir Next", Helvetica, Arial, sans-serif;
-        color: #333;
-        pointer-events: none;
-        font-size: 8px;
-        z-index: 999;
-        text-align: left; 
-    }
-    
-    .cesium-infoBox-toolbar {
-        display: none !important;
+      bottom: 10px;
+      left: 33px;
+      font-size: 8px;
+      pointer-events: none;
     }
 
+    /* ---------- Cesium info box (popup) ---------- */
     .cesium-infoBox {
-        background-color: rgb(255, 255, 255) !important; /* Default infobox background color */
-        color: #ffffff
-    }
-
-    button.cesium-infoBox-camera {
-        display: none;
-    }
-
-    button.cesium-infoBox-close {
-        display: none !important;
+      top: 20px !important;
+      right: 50px !important;
+      bottom: auto !important;
+      left: auto !important;
+      width: 250px !important;
+      max-height: 500px !important;
+      background: #fff !important;
+      border: 1px solid #ccc;
+      border-radius: 10px !important;
+      box-shadow: none !important;
+      overflow: hidden !important;
+      z-index: 1000 !important;
     }
 
     .cesium-infoBox-title {
-        font-family: 'Arial Black', sans-serif;  /* Change to your preferred font */
-        font-size: 16px;                          /* Adjust size */
-        color: #ffffff;                           /* Title color */
-        font-weight: bold;                         /* Optional bold */
+      font-family: "Arial Black", sans-serif;
+      font-size: 16px;
+      font-weight: bold;
+      color: #fff;
     }
 
-    .cesium-infoBox {
-        border-radius: 10px !important;
-        overflow: hidden !important; 
-        top: 20px !important;     
-        right: 50px !important;   
-        bottom: auto !important;  
-        left: auto !important;     
-        width: 250px !important;  
-        max-height: 500px !important; 
-        box-shadow: none !important;
-        border: 1px solid #ccc;
+    /* Hide Cesium controls and credits we don't use */
+    .cesium-infoBox-toolbar,
+    .cesium-infoBox-camera,
+    .cesium-infoBox-close,
+    .cesium-widget-credits {
+      display: none !important;
     }
-
-    .cesium-widget-credits{
-        display:none !important;
-    }
-
-    .cesium-infoBox {
-        z-index: 1000 !important;  /* higher than other elements like title or legend */
-    }
-
-
   </style>
 </head>
 
 <body>
-  <div id="cesiumContainer"></div> 
+  <div id="cesiumContainer"></div>
 
-  <div id="globe-title">
+  <div id="globe-title" class="overlay">
     <div id="main-title">OGREs: Where are They?</div>
     <div id="subtitle-line"></div>
     <div id="globe-subtitle">Rotate or zoom around the world. Select a location to learn more about the project.</div>
   </div>
 
-    <div id="legend"></div>
+  <div id="legend" class="overlay"></div>
 
-  <script src="https://unpkg.com/papaparse@5.4.1/papaparse.min.js"></script>
-  <script src="main.js"></script>
-
-  <div id="footer">
-    Built with CesiumJS and with Carto: carto.com/.
+  <div id="footer" class="overlay">
+    Built with CesiumJS. Land data from Natural Earth.
   </div>
-
 </body>
 </html>
